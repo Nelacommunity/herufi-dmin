@@ -5,6 +5,7 @@
  * checked by Row Level Security (`public.is_admin()`, which requires role = 'admin' AND status = 'active'),
  * plus column-level grants. A non-admin who somehow reached these screens would get permission errors.
  */
+import { uploadPhoto } from '@/lib/upload';
 import { Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
 import { consistentOptions } from '@/lib/variant-options';
@@ -649,22 +650,14 @@ export async function saveShippingRate(r: RateInput) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Image uploads (product-images / category-images buckets; admin-only by storage policy)
+// Image uploads: through the website's /api/uploads (checks staff permissions, stores in Cloudflare R2).
 
-const MIME_EXT: Record<string, string> = { 'image/jpeg': 'jpeg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif' };
-
-export async function uploadImage(bucket: 'product-images' | 'category-images', asset: { uri: string; mimeType?: string | null; fileSize?: number | null }) {
-  const mime = asset.mimeType ?? 'image/jpeg';
-  const ext = MIME_EXT[mime];
-  if (!ext) throw new AdminError('Use a JPEG, PNG, WebP or AVIF image.');
-  const body = await (await fetch(asset.uri)).arrayBuffer();
-  if (body.byteLength > 5 * 1024 * 1024) throw new AdminError('That image is larger than 5 MB.');
-  const folder = bucket === 'product-images' ? 'products' : 'categories';
-  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  const path = `${folder}/${id}.${ext}`;
-  const { error } = await supabase.storage.from(bucket).upload(path, body, { contentType: mime, cacheControl: '31536000' });
-  if (error) throw new AdminError(`Upload failed: ${error.message}`);
-  return supabase.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+export async function uploadImage(bucket: 'product-images' | 'category-images', asset: { uri: string; width?: number; height?: number }) {
+  try {
+    return await uploadPhoto(bucket === 'product-images' ? 'product' : 'category', asset);
+  } catch (e) {
+    throw new AdminError((e as Error).message);
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
