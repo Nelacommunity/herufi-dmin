@@ -5,6 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import { Button, Divider, EmptyState, ErrorState, Skeleton, Text } from '@/components/ui';
 import { confirm, errorMessage, FilterChips, Pill, Row, SearchField, StatusBadge, useReloadOnFocus, NoAccess } from '@/components/admin';
 import { dispatchBatch, getBatchBoard, listOrders, type BatchBoard } from '@/lib/admin';
+import { openDocument } from '@/lib/web';
 import { formatBatch, shipCutoff } from '@/lib/ship-batch';
 import { useAsync } from '@/lib/use-async';
 import { useToast } from '@/providers/toast';
@@ -116,6 +117,7 @@ function Batches({ board, onFilter, onDispatched }: { board: BatchBoard; onFilte
             {can('orders.update') ? <Button size="sm" icon="send" title="Dispatch" onPress={dispatch} loading={busy} style={{ flex: 1 }} /> : null}
             <Button size="sm" variant="secondary" title="View orders" onPress={() => onFilter(board.due)} style={{ flex: 1 }} />
           </View>
+          <PrintButtons date={board.due} />
         </View>
       ) : null}
       <Pressable onPress={() => onFilter(board.upcoming)} style={[card, { borderColor: colors.border }]}>
@@ -126,7 +128,26 @@ function Batches({ board, onFilter, onDispatched }: { board: BatchBoard; onFilte
         <Text variant="label" style={{ fontSize: 17 }}>{formatBatch(board.upcoming)} batch</Text>
         <Text variant="small" tone="muted"><Text variant="small" style={{ fontWeight: '700' }}>{board.packed} packed</Text> in the warehouse · <Text variant="small" style={{ fontWeight: '700' }}>{board.awaiting}</Text> awaiting arrival</Text>
         <Text variant="small" tone="subtle">Orders placed until {formatBatch(shipCutoff(board.upcoming))} join this batch.</Text>
+        {board.packed + board.awaiting > 0 && <PrintButtons date={board.upcoming} />}
       </Pressable>
+    </View>
+  );
+}
+
+/** Packing slips and shipping labels for every paid order still to ship with a batch (opened as a PDF). */
+function PrintButtons({ date }: { date: string }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<'slip' | 'label' | null>(null);
+  const open = async (kind: 'slip' | 'label') => {
+    setBusy(kind);
+    const err = await openDocument({ kind, date });
+    setBusy(null);
+    if (err) toast({ title: err, tone: 'error' });
+  };
+  return (
+    <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+      <Button size="sm" variant="secondary" icon="printer" title="Packing slips" loading={busy === 'slip'} onPress={() => open('slip')} style={{ flex: 1 }} />
+      <Button size="sm" variant="secondary" icon="tag" title="Labels" loading={busy === 'label'} onPress={() => open('label')} style={{ flex: 1 }} />
     </View>
   );
 }

@@ -20,6 +20,10 @@ export default function More() {
   useReloadOnFocus(unanswered.reload);
 
   const items: Item[] = [
+    { icon: 'trending-up', label: 'Profit', hint: 'Sales, cost and margin by month and product', href: '/profit', show: can('analytics.view') },
+    { icon: 'briefcase', label: 'Wholesale', hint: 'Approve accounts, answer price requests', href: '/wholesale', show: can('wholesale.manage') },
+    { icon: 'file-text', label: 'Quotations', hint: 'Quotes customers made from their bags', href: '/quotations', show: can('orders.view') },
+    { icon: 'credit-card', label: 'Deposits & invites', hint: 'Deposit payments and the invite-friends programme', href: '/payment-settings', show: can('orders.update') || can('discounts.manage') },
     { icon: 'shield', label: 'Staff', hint: 'Admins, super admins and permissions', href: '/staff', show: isSuper },
     { icon: 'zap', label: 'AI import', hint: 'Screenshots → products, priced in TSh', href: '/ai-import', show: can('products.create') },
     { icon: 'folder', label: 'Categories', hint: 'Order, images and names', href: '/categories', show: can('categories.manage') },

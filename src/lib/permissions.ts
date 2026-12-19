@@ -13,6 +13,7 @@ export const PERMISSIONS = [
   { key: 'questions.answer', label: 'Answer questions', hint: 'Reply to customer product questions', group: 'Products' },
   { key: 'customers.view', label: 'View customers', hint: 'Customer accounts, contact details and history', group: 'Customers' },
   { key: 'customers.suspend', label: 'Suspend customers', hint: 'Suspend or reactivate customer accounts', group: 'Customers' },
+  { key: 'wholesale.manage', label: 'Manage wholesale', hint: 'Approve or reject wholesale accounts', group: 'Customers' },
   { key: 'discounts.manage', label: 'Manage discounts', hint: 'Create and edit their own discount codes; see all codes', group: 'Marketing' },
   { key: 'shipping.manage', label: 'Manage shipping', hint: 'Cargo rates and free-shipping rules', group: 'Settings' },
 ] as const;

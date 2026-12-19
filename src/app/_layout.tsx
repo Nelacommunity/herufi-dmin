@@ -33,6 +33,11 @@ function Navigator() {
           <Stack.Screen name="staff" options={{ title: 'Staff' }} />
           <Stack.Screen name="ai-import" options={{ title: 'AI import' }} />
           <Stack.Screen name="discount/[code]" options={{ title: 'Discount' }} />
+          <Stack.Screen name="wholesale" options={{ title: 'Wholesale' }} />
+          <Stack.Screen name="price-requests" options={{ title: 'Price requests' }} />
+          <Stack.Screen name="quotations" options={{ title: 'Quotations' }} />
+          <Stack.Screen name="profit" options={{ title: 'Profit' }} />
+          <Stack.Screen name="payment-settings" options={{ title: 'Deposits & invites' }} />
         </Stack.Protected>
         <Stack.Protected guard={!isAdmin}>
           <Stack.Screen name="sign-in" options={{ headerShown: false }} />

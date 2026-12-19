@@ -5,6 +5,8 @@ import { Feather } from '@expo/vector-icons';
 import { Button, Divider, EmptyState, ErrorState, Skeleton, Text } from '@/components/ui';
 import { Card, CardTitle, confirm, errorMessage, Pill, Row, SelectSheetTrigger, StatusBadge, Thumb, NoAccess } from '@/components/admin';
 import { getOrder, setOrderShipDate, updateOrderStatus } from '@/lib/admin';
+import { supabase } from '@/lib/supabase';
+import { adminCall, openDocument } from '@/lib/web';
 import { batchDatesAfter, currentBatchDate, formatBatch } from '@/lib/ship-batch';
 import { DELIVERY_LABEL, ORDER_STATUSES, ORDER_STATUS_LABEL } from '@/lib/constants';
 import { formatDate, formatPrice } from '@/lib/format';
@@ -44,11 +46,11 @@ function OrderDetailScreen() {
 
   async function changeStatus(next: OrderStatus) {
     if (next === order.status) return;
-    if (next === 'cancelled' && !(await confirm('Cancel this order?', 'The order is cancelled and the payment is marked as refunded.', 'Cancel order'))) return;
+    if (next === 'cancelled' && !(await confirm('Cancel this order?', 'The order is cancelled. A paid order is marked refunded (refund it in Snippe); an unpaid one gives its stock back.', 'Cancel order'))) return;
     setSaving(true);
     try {
-      await updateOrderStatus(order.id, next);
-      toast({ title: `Order marked as ${ORDER_STATUS_LABEL[next].toLowerCase()}`, tone: 'success' });
+      const message = await updateOrderStatus(order.id, next);
+      toast({ title: message, tone: 'success' });
       data.reload();
     } catch (e) {
       toast({ title: errorMessage(e), tone: 'error' });
@@ -203,6 +205,7 @@ function OrderDetailScreen() {
           <Text tone="muted">{order.payment_method?.brand ?? 'Card'} ending in {order.payment_method?.last4 ?? '••••'}</Text>
           <Text>Status: <Text style={{ fontWeight: '700', textTransform: 'capitalize' }}>{order.payment_status}</Text></Text>
         </Card>
+        <OrderExtras orderId={order.id} orderNumber={order.order_number} status={order.status} paymentStatus={order.payment_status} canUpdate={can('orders.update')} onChange={data.reload} />
       </ScrollView>
     </>
   );
@@ -217,5 +220,76 @@ function Line({ label, value, tone, bold, note }: { label: string; value: string
       </View>
       <Text tone={tone ?? 'default'} style={[{ fontVariant: ['tabular-nums'] }, bold && { fontWeight: '700', fontSize: 16 }]}>{value}</Text>
     </View>
+  );
+}
+
+type Deposit = { payment_plan?: string; deposit_amount?: number | null; balance_amount?: number | null; balance_status?: string; balance_due_at?: string | null };
+const BALANCE_LABEL: Record<string, string> = { none: 'Waiting for the deposit', not_due: 'Not due yet (in transit)', due: 'Requested, unpaid', paid: 'Paid', forfeited: 'Not paid: deposit kept' };
+const TRACK_LABEL: Record<string, string> = { packed: 'Packed (China)', loaded: 'Loaded: left China', arrived: 'Arrived in Tanzania', out_for_delivery: 'Out for delivery', delivered: 'Delivered', collected: 'Collected by customer' };
+
+/** Deposit balance, printable documents and scan history (website features 0028/0031), read on their own. */
+function OrderExtras({ orderId, orderNumber, status, paymentStatus, canUpdate, onChange }: { orderId: string; orderNumber: string; status: string; paymentStatus: string; canUpdate: boolean; onChange: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const extra = useAsync(async () => {
+    const [dep, track] = await Promise.all([
+      supabase.from('orders').select('payment_plan, deposit_amount, balance_amount, balance_status, balance_due_at').eq('id', orderId).maybeSingle(),
+      supabase.from('order_tracking').select('event, created_at').eq('order_id', orderId).order('created_at', { ascending: false }),
+    ]);
+    return { dep: (dep.error ? null : dep.data) as Deposit | null, tracking: (track.error ? [] : track.data ?? []) as { event: string; created_at: string }[] };
+  }, [orderId]);
+  const run = async (key: string, fn: () => Promise<string | null>) => {
+    setBusy(key);
+    const err = await fn();
+    setBusy(null);
+    if (err) toast({ title: err, tone: 'error' });
+  };
+  const dep = extra.data?.dep;
+  const call = (action: string, body: Record<string, unknown>) => run(action, async () => {
+    const res = await adminCall(action, { orderId, ...body });
+    if (!res.ok) return res.error;
+    toast({ title: res.message ?? 'Done', tone: 'success' });
+    extra.reload();
+    onChange();
+    return null;
+  });
+  const paid = paymentStatus === 'paid' || paymentStatus === 'refunded';
+
+  return (
+    <>
+      {dep?.payment_plan === 'deposit' && (
+        <Card style={{ gap: 8 }}>
+          <CardTitle title="Deposit order" icon="percent" />
+          <Text tone="muted">Deposit {paymentStatus === 'pending' ? '(due now)' : 'paid'}: {formatPrice(dep.deposit_amount ?? 0)}</Text>
+          <Text tone="muted">Balance: {formatPrice(dep.balance_amount ?? 0)} · {BALANCE_LABEL[dep.balance_status ?? 'none']}</Text>
+          {dep.balance_status === 'due' && dep.balance_due_at && <Text tone="sale">Pay by {formatDate(dep.balance_due_at)}</Text>}
+          {canUpdate && status !== 'cancelled' && dep.balance_status === 'not_due' && (
+            <Button title="Arrived in Tanzania: request balance" loading={busy === 'request-balance'} onPress={() => call('request-balance', {})} />
+          )}
+          {canUpdate && status !== 'cancelled' && dep.balance_status === 'due' && (
+            <Button title="Give 7 more days" variant="secondary" loading={busy === 'extend-balance'} onPress={() => call('extend-balance', { days: 7 })} />
+          )}
+        </Card>
+      )}
+
+      <Card style={{ gap: 10 }}>
+        <CardTitle title="Documents" icon="printer" />
+        <Button title={paid ? 'Invoice PDF' : 'Proforma invoice PDF'} variant="secondary" loading={busy === 'invoice'} onPress={() => run('invoice', () => openDocument({ kind: 'invoice', orderNumber }))} />
+        <Button title="Warehouse packing slip" variant="secondary" loading={busy === 'slip'} onPress={() => run('slip', () => openDocument({ kind: 'slip', orderId }))} />
+        <Button title="Shipping label (100×150 mm)" variant="secondary" loading={busy === 'label'} onPress={() => run('label', () => openDocument({ kind: 'label', orderId }))} />
+      </Card>
+
+      {(extra.data?.tracking.length ?? 0) > 0 && (
+        <Card style={{ gap: 8 }}>
+          <CardTitle title="Tracking (scans)" icon="maximize" />
+          {extra.data!.tracking.map((t, i) => (
+            <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
+              <Text>{TRACK_LABEL[t.event] ?? t.event}</Text>
+              <Text variant="small" tone="muted">{new Date(t.created_at).toLocaleString('en-GB', { timeZone: 'Africa/Dar_es_Salaam', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</Text>
+            </View>
+          ))}
+        </Card>
+      )}
+    </>
   );
 }

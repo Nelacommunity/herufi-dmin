@@ -8,6 +8,7 @@
 import { uploadPhoto } from '@/lib/upload';
 import { Platform } from 'react-native';
 import { supabase } from '@/lib/supabase';
+import { adminCall } from '@/lib/web';
 import { consistentOptions } from '@/lib/variant-options';
 import { LOW_STOCK, ORDERS_PER_PAGE, ORDER_STATUSES, PRODUCTS_PER_PAGE, SITE } from '@/lib/constants';
 import type { Category, DeliveryMethod, Order, OrderStatus, Product, ProductQuestion, Profile, SaleMode, ShippingRate } from '@/lib/types';
@@ -188,9 +189,10 @@ const isBatchDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && SHIP_DAYS.in
 /** Close a batch: packed orders go in transit; orders not yet in the warehouse roll to the next batch. */
 export async function dispatchBatch(date: string): Promise<{ shipped: number; rolled: number }> {
   if (!isBatchDate(date)) throw new AdminError('Batches ship on the 14th and 28th.');
-  const { data, error } = await supabase.rpc('admin_dispatch_batch', { p_date: date }).single<{ shipped: number; rolled: number }>();
-  if (error) fail(error, "We couldn't dispatch this batch.");
-  return data!;
+  // Through the website, so every customer whose order leaves gets the "shipped" email.
+  const res = await adminCall<{ shipped: number; rolled: number }>('dispatch', { date });
+  if (!res.ok) throw new AdminError(res.error);
+  return { shipped: res.shipped, rolled: res.rolled };
 }
 
 /** Move one order to another batch (e.g. the supplier is late delivering to the warehouse). */
@@ -200,12 +202,15 @@ export async function setOrderShipDate(id: string, date: string) {
   if (error) fail(error, "We couldn't reschedule this order.");
 }
 
-export async function updateOrderStatus(id: string, status: OrderStatus) {
+/**
+ * Through the website, with the same rules as the web admin: the customer is emailed, cancelling an unpaid order
+ * returns its stock (and only a paid one is marked refunded), and a deposit order can't be delivered unpaid.
+ */
+export async function updateOrderStatus(id: string, status: OrderStatus): Promise<string> {
   if (!ORDER_STATUSES.includes(status)) throw new AdminError('Unknown status');
-  const update: Record<string, string> = { status };
-  if (status === 'cancelled') update.payment_status = 'refunded';
-  const { error } = await supabase.from('orders').update(update).eq('id', id);
-  if (error) fail(error, "We couldn't update this order.");
+  const res = await adminCall('order-status', { orderId: id, status });
+  if (!res.ok) throw new AdminError(res.error);
+  return res.message ?? 'Order updated';
 }
 
 // ---------------------------------------------------------------------------------------------------------------

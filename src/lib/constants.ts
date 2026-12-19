@@ -2,7 +2,7 @@ import type { DeliveryMethod, OrderStatus } from '@/lib/types';
 
 export const SITE = {
   name: 'Herufi',
-  url: (process.env.EXPO_PUBLIC_SITE_URL ?? 'https://herufi.co.tz').replace(/\/$/, ''),
+  url: (process.env.EXPO_PUBLIC_SITE_URL ?? 'https://www.herufi.shop').replace(/\/$/, ''),
 };
 
 export const ORDER_STATUSES: OrderStatus[] = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];

@@ -213,6 +213,13 @@ function ProductForm({ product, categories, questions, onSaved, canEdit, canDele
       }} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={90}>
         <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+          {(product as unknown as { is_used?: boolean } | null)?.is_used && (
+            <Card style={{ gap: 8, borderColor: colors.foreground, borderWidth: 1 }}>
+              <Text variant="label">Used item</Text>
+              <Text variant="small" tone="muted">Its condition report (grade, defects, test, photos checklist) is edited on the website, which checks every detail before the item can be published.</Text>
+              <Button title="Edit condition report on the website" variant="secondary" icon="external-link" onPress={() => Linking.openURL(`${SITE.url}/admin/products/${product!.id}`)} />
+            </Card>
+          )}
           {product ? <Text variant="small" tone="muted">{product.sales_count.toLocaleString()} sold · {product.review_count} reviews · {product.rating.toFixed(1)}★</Text> : null}
           {!canEdit && (
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', padding: 12, borderRadius: radius.md, backgroundColor: colors.surface2 }}>
