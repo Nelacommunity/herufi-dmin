@@ -22,6 +22,7 @@ export default function TabsLayout() {
       tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
     }}>
       <Tabs.Screen name="index" options={{ title: can('analytics.view') ? 'Overview' : 'Home', tabBarIcon: icon(can('analytics.view') ? 'bar-chart-2' : 'home') }} />
+      <Tabs.Screen name="scan" options={{ title: 'Scan', tabBarIcon: icon('maximize'), ...show(can('orders.view')) }} />
       <Tabs.Screen name="orders" options={{ title: 'Orders', tabBarIcon: icon('shopping-cart'), ...show(can('orders.view')) }} />
       <Tabs.Screen name="products" options={{ title: 'Products', tabBarIcon: icon('package'), ...show(can('products.create') || can('products.edit') || can('products.delete') || can('questions.answer')) }} />
       <Tabs.Screen name="customers" options={{ title: 'Customers', tabBarIcon: icon('users'), ...show(can('customers.view')) }} />

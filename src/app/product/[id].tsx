@@ -23,7 +23,6 @@ import { radius, useTheme } from '@/theme';
 type Img = { image_url: string; alt_text: string };
 const SALE_MODES: { value: SaleMode; label: string; hint: string }[] = [
   { value: 'retail', label: 'Retail', hint: 'Personal' },
-  { value: 'both', label: 'Both', hint: 'Everyone' },
   { value: 'wholesale', label: 'Wholesale', hint: 'Business, bulk' },
 ];
 
@@ -76,7 +75,7 @@ function ProductForm({ product, categories, questions, onSaved, canEdit, canDele
   const [groupPrice, setGroupPrice] = useState(product?.group_price != null ? String(product.group_price) : '');
   const [groupSize, setGroupSize] = useState(product?.group_size ?? 2);
   // Personal accounts buy retail; business accounts only see wholesale products (0015).
-  const [saleMode, setSaleMode] = useState<SaleMode>(product?.sale_mode ?? 'retail');
+  const [saleMode, setSaleMode] = useState<SaleMode>(product?.sale_mode === 'wholesale' ? 'wholesale' : 'retail');
   const [wholesalePrice, setWholesalePrice] = useState(product?.wholesale_price != null ? String(product.wholesale_price) : '');
   const [minQty, setMinQty] = useState(String(product?.wholesale_min_qty ?? 10));
   const sellsRetail = saleMode !== 'wholesale';

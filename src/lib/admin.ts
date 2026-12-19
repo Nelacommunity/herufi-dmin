@@ -220,7 +220,7 @@ export type ProductRow = {
 
 export async function listProducts({ q, filter, page }: { q: string; filter: ProductFilter; page: number }) {
   let query = supabase.from('products')
-    .select('id, name, slug, brand, price, compare_at_price, sale_mode, wholesale_price, wholesale_min_qty, stock_quantity, is_active, is_featured, sales_count, category:categories(name), images:product_images(image_url, sort_order), variants:product_variants(id)', { count: 'exact' })
+    .select('id, name, slug, brand, price, compare_at_price, is_wholesale, moq, stock_quantity, is_active, is_featured, sales_count, category:categories(name), images:product_images(image_url, sort_order), variants:product_variants(id)', { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(page * PRODUCTS_PER_PAGE, (page + 1) * PRODUCTS_PER_PAGE - 1);
   const s = clean(q);
@@ -238,9 +238,10 @@ export async function listProducts({ q, filter, page }: { q: string; filter: Pro
     category: (p.category as unknown as { name: string } | null)?.name ?? null,
     image: [...((p.images ?? []) as { image_url: string; sort_order: number }[])].sort((a, b) => a.sort_order - b.sort_order)[0]?.image_url ?? null,
     variant_count: (p.variants ?? []).length,
-    sale_mode: (p.sale_mode ?? 'retail') as SaleMode,
-    wholesale_price: p.wholesale_price == null ? null : Number(p.wholesale_price),
-    wholesale_min_qty: Number(p.wholesale_min_qty ?? 1),
+    // The website's wholesale model (0026): a product is either retail or wholesale-only, priced at `price`, with an MOQ.
+    sale_mode: (p.is_wholesale ? 'wholesale' : 'retail') as SaleMode,
+    wholesale_price: p.is_wholesale ? Number(p.price) : null,
+    wholesale_min_qty: Number(p.moq ?? 1),
   }));
   return { rows, total: count ?? 0 };
 }
@@ -261,9 +262,9 @@ export async function getProduct(id: string): Promise<Product | null> {
     ...p,
     price: Number(p.price),
     compare_at_price: p.compare_at_price == null ? null : Number(p.compare_at_price),
-    sale_mode: p.sale_mode ?? 'retail',
-    wholesale_price: p.wholesale_price == null ? null : Number(p.wholesale_price),
-    wholesale_min_qty: Number(p.wholesale_min_qty ?? 10),
+    sale_mode: (p as unknown as { is_wholesale?: boolean }).is_wholesale ? 'wholesale' : 'retail',
+    wholesale_price: (p as unknown as { is_wholesale?: boolean }).is_wholesale ? Number(p.price) : null,
+    wholesale_min_qty: Number((p as unknown as { moq?: number }).moq ?? 10),
     ...('group_size' in p ? { group_price: p.group_price == null ? null : Number(p.group_price), group_size: Number(p.group_size ?? 2) } : {}),
     weight_kg: Number(p.weight_kg ?? 0.5), length_cm: Number(p.length_cm ?? 20), width_cm: Number(p.width_cm ?? 15), height_cm: Number(p.height_cm ?? 10),
     shipping_methods: p.shipping_methods ?? ['standard', 'express', 'sea'],
@@ -296,7 +297,6 @@ function validateProduct(p: ProductPayload): string | null {
   if (p.compare_at_price != null && !(p.compare_at_price >= 0)) return 'Compare-at price must be positive';
   if (p.group_price != null && !(p.group_price > 0 && p.group_price < p.price)) return 'Group price must be above 0 and below the price';
   if (p.sale_mode !== 'retail' && !(p.wholesale_price != null && p.wholesale_price > 0)) return 'Set a wholesale price, or sell this product retail only';
-  if (p.sale_mode === 'both' && p.wholesale_price! >= p.price) return 'The wholesale price must be lower than the retail price';
   if (!Number.isInteger(p.wholesale_min_qty) || p.wholesale_min_qty < 1 || p.wholesale_min_qty > 10000) return 'Minimum order must be 1 to 10,000 units';
   if (p.group_size != null && !(Number.isInteger(p.group_size) && p.group_size >= 2 && p.group_size <= 5)) return 'A group needs 2 to 5 people';
   if (!Number.isInteger(p.stock_quantity) || p.stock_quantity < 0) return 'Stock must be a whole number';
@@ -326,9 +326,13 @@ export async function saveProduct(payload: ProductPayload): Promise<string> {
   if (payload.sale_mode === 'retail') payload = { ...payload, wholesale_price: null };
   const invalid = validateProduct(payload);
   if (invalid) throw new AdminError(invalid);
-  const { id, images, variants, group_price, group_size, ...p } = payload;
+  const { id, images, variants, group_price, group_size, sale_mode, wholesale_price: _wp, wholesale_min_qty, ...p } = payload;
+  void _wp;
   const row = {
     ...p,
+    // Stored as the website's wholesale columns (0026); price tiers are edited on the website.
+    is_wholesale: sale_mode === 'wholesale',
+    moq: sale_mode === 'wholesale' ? wholesale_min_qty : 1,
     name: p.name.trim(),
     brand: p.brand.trim(),
     description: p.description.trim(),

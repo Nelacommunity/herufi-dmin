@@ -13,7 +13,7 @@
       "supportsTablet": false,
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Herufi Admin uses your photos to upload product and category images.",
-        "NSCameraUsageDescription": "Herufi Admin uses the camera to photograph products."
+        "NSCameraUsageDescription": "Herufi Admin uses the camera to photograph products and to scan order barcodes and QR codes."
       }
     },
     "android": {
@@ -51,6 +51,13 @@
         {
           "photosPermission": "Herufi Admin uses your photos to upload product and category images.",
           "cameraPermission": "Herufi Admin uses the camera to photograph products."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Herufi Admin uses the camera to scan order barcodes and QR codes.",
+          "recordAudioAndroid": false
         }
       ]
     ],
